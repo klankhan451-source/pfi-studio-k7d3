@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KDP PrintReady Inspector Pro — Check Your Book Before You Upload</title>
+<style>
+  :root{--ink:#1c2430;--brand:#0b6e4f;--brand2:#12805c;--bad:#c0392b;--warn:#b7791f;--ok:#0b6e4f;--bg:#f4f6f8;--card:#fff;--line:#d9e0e6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Verdana,Geneva,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:linear-gradient(135deg,#0b6e4f,#12805c);color:#fff;padding:26px 16px;text-align:center}
+  header h1{margin:0 0 6px;font-size:27px}
+  header p{margin:0;font-size:15px;opacity:.92}
+  .wrap{max-width:880px;margin:0 auto;padding:18px 14px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 1px 3px rgba(20,30,40,.06)}
+  .card h2{margin:0 0 6px;font-size:19px}
+  .card p.hint{margin:0 0 12px;color:#5a6672;font-size:13.5px;line-height:1.5}
+  label.flabel{display:block;font-weight:bold;font-size:14px;margin:12px 0 6px}
+  select,input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:200px}
+  .bigbtn{display:block;width:100%;padding:16px;border:none;border-radius:12px;font-size:17px;font-weight:bold;cursor:pointer;background:var(--brand);color:#fff}
+  .bigbtn:hover{background:var(--brand2)}
+  .bigbtn:disabled{opacity:.55;cursor:wait}
+  .upbtn{display:block;width:100%;padding:18px;border:2px dashed #9db4c6;border-radius:12px;font-size:16px;font-weight:bold;cursor:pointer;background:#eef4f8;color:#234;text-align:center}
+  .upbtn.has{background:#e6f4ec;border-color:var(--brand);color:var(--brand)}
+  input[type=file]{display:none}
+  .seg{display:flex;gap:10px}
+  .seg button{flex:1;padding:13px;border:2px solid var(--line);border-radius:10px;background:#fff;font-size:15px;font-weight:bold;cursor:pointer}
+  .seg button.on{border-color:var(--brand);background:#e6f4ec;color:var(--brand)}
+  #progress{display:none;margin:14px 0;font-size:14px;color:#345}
+  .bar{height:10px;background:#e3e9ee;border-radius:6px;overflow:hidden;margin-top:6px}
+  .bar i{display:block;height:100%;width:0;background:var(--brand);transition:width .2s}
+  #verdict{display:none;border-radius:14px;padding:20px;text-align:center;color:#fff}
+  #verdict.ok{background:var(--ok)} #verdict.fix{background:var(--bad)} #verdict.mid{background:var(--warn)}
+  #verdict h2{margin:0 0 4px;font-size:24px} #verdict p{margin:0;font-size:15px}
+  table.checks{width:100%;border-collapse:collapse;font-size:14.5px}
+  table.checks td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45}
+  table.checks td.ic{width:34px;font-size:19px;text-align:center}
+  table.checks td b{display:block}
+  .pages{font-size:13.5px;color:#445;line-height:1.6;word-break:break-word}
+  .small{font-size:12.5px;color:#667}
+  #lock{position:fixed;inset:0;background:rgba(16,24,32,.93);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+  #lock .box{background:#fff;border-radius:16px;max-width:420px;width:100%;padding:26px}
+  #lock h2{margin:0 0 6px;font-size:21px} #lock p{color:#556;font-size:14px;line-height:1.5}
+  #lockErr{color:var(--bad);font-size:13.5px;min-height:18px;margin-top:8px}
+  #licBar{display:none;background:#e6f4ec;border:1px solid #bfe3d2;color:#0b6e4f;border-radius:10px;padding:9px 12px;font-size:13.5px;margin:14px 0 0}
+  @media print{ header,#lock,.noprint{display:none!important} body{background:#fff} .card{box-shadow:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔍 KDP PrintReady Inspector Pro</h1>
+  <p>Check your book files against Amazon KDP's print rules — <b>before</b> you upload.</p>
+</header>
+
+<div id="lock">
+  <div class="box">
+    <h2>Unlock the Inspector</h2>
+    <p>Enter the name and licence code from your purchase email. Your files are checked on your own device — nothing is uploaded anywhere.</p>
+    <label class="flabel" for="licName">Your name</label>
+    <input type="text" id="licName" autocomplete="name" placeholder="Your name">
+    <label class="flabel" for="licCode">Licence code</label>
+    <input type="text" id="licCode" placeholder="Enter your licence code">
+    <div id="lockErr"></div>
+    <button class="bigbtn" id="unlockBtn" style="margin-top:10px">Unlock</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div id="licBar"></div>
+
+  <div class="card">
+    <h2>Step 1 — Tell us about your book</h2>
+    <p class="hint">Pick the same trim size and paper you will choose inside KDP.</p>
+    <div class="row">
+      <div>
+        <label class="flabel" for="trim">Trim size</label>
+        <select id="trim"></select>
+      </div>
+      <div id="customTrim" style="display:none">
+        <label class="flabel" for="trimW">Custom size (inches)</label>
+        <div class="row" style="gap:8px">
+          <div><input type="text" id="trimW" inputmode="decimal" placeholder="Width"></div>
+          <div><input type="text" id="trimH" inputmode="decimal" placeholder="Height"></div>
+        </div>
+      </div>
+      <div>
+        <label class="flabel" for="paper">Paper</label>
+        <select id="paper">
+          <option value="white">Black &amp; white — white paper</option>
+          <option value="cream">Black &amp; white — cream paper</option>
+          <option value="premium">Premium colour</option>
+          <option value="standard">Standard colour</option>
+          <option value="groundwood">Groundwood</option>
+        </select>
+      </div>
+    </div>
+    <label class="flabel">Does your interior PDF have bleed?</label>
+    <div class="seg" id="bleedSeg">
+      <button type="button" data-v="no" class="on">No bleed</button>
+      <button type="button" data-v="yes">Bleed</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Step 2 — Add your interior PDF</h2>
+    <p class="hint">The exact PDF you plan to upload to KDP. It is checked here in your browser — the file never leaves your device.</p>
+    <label class="upbtn" id="intBtn" for="intFile">📄 Tap to choose your interior PDF</label>
+    <input type="file" id="intFile" accept="application/pdf">
+    <div id="progress"><span id="progTxt">Working…</span><div class="bar"><i id="progBar"></i></div></div>
+    <button class="bigbtn" id="checkBtn" style="margin-top:14px">🔍 CHECK MY BOOK</button>
+  </div>
+
+  <div id="verdict"></div>
+  <div class="card" id="reportCard" style="display:none">
+    <h2>Your inspection report</h2>
+    <table class="checks" id="checksTable"></table>
+    <div id="pageIssues"></div>
+    <button class="bigbtn noprint" id="printBtn" style="margin-top:14px;background:#345">🖨️ Print / Save This Report</button>
+    <p class="small">This tool checks the technical problems KDP rejects books for. It cannot guarantee KDP's decision — always read KDP's own previewer messages too.</p>
+  </div>
+
+  <div class="card">
+    <h2>Bonus — Check your cover wrap too</h2>
+    <p class="hint">Upload your full cover PDF (front + spine + back in one file). We check its size against the exact wrap KDP needs for your trim, page count and paper, and look at the barcode area.</p>
+    <label class="upbtn" id="covBtn" for="covFile">🎨 Tap to choose your cover PDF</label>
+    <input type="file" id="covFile" accept="application/pdf">
+    <div class="row" style="margin-top:10px">
+      <div>
+        <label class="flabel" for="covPages">Book page count</label>
+        <input type="text" id="covPages" inputmode="numeric" placeholder="e.g. 120">
+      </div>
+    </div>
+    <button class="bigbtn" id="covCheckBtn" style="margin-top:14px">🎨 CHECK MY COVER</button>
+    <table class="checks" id="covTable" style="margin-top:12px"></table>
+  </div>
+
+  <p class="small" style="text-align:center">KDP PrintReady Inspector Pro · Files are checked locally in your browser · Not affiliated with Amazon</p>
+</div>
+
+<script src="pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+
+/* ============ Licence gate (wired to the PFI Apps Script API before launch) ============ */
+const LICENSE_API = 'https://script.google.com/macros/s/AKfycbzAm_21udBbolZviucCDxuMNB9nLNt8osUlEM2cj-TK-3ukkUHCIiWsDFKdU37_m3Mk/exec'; // set to the Apps Script exec URL at deploy time; empty = gate disabled (dev)
+const $ = id => document.getElementById(id);
+(function gate(){
+  if(!LICENSE_API){ $('lock').style.display='none'; return; }
+  const savedName = localStorage.getItem('pfi_license_name'), savedCode = localStorage.getItem('pfi_license_code');
+  if(savedName && savedCode){ verify(savedName, savedCode, true); }
+  $('unlockBtn').addEventListener('click', ()=> verify($('licName').value.trim(), $('licCode').value.trim(), false));
+  async function verify(name, code, silent){
+    if(!name || !code){ $('lockErr').textContent = 'Please enter your name and licence code.'; return; }
+    $('lockErr').textContent = 'Checking…';
+    try{
+      const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 45000);
+      const r = await fetch(LICENSE_API, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({name, code}), signal: ctl.signal});
+      clearTimeout(t);
+      const j = await r.json();
+      if(j && j.ok){
+        localStorage.setItem('pfi_license_name', name); localStorage.setItem('pfi_license_code', code);
+        $('lock').style.display='none';
+        const bar = $('licBar'); bar.style.display='block'; bar.textContent = '✅ Licensed to ' + name;
+      } else { $('lockErr').textContent = 'That name and code were not recognised. Please check your purchase email and try again.'; }
+    }catch(e){ if(!silent) $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
+  }
+})();
+
+/* ============ KDP rules ============ */
+const TRIMS = [
+  ['6 x 9 in', 6, 9], ['8.5 x 11 in', 8.5, 11], ['5 x 8 in', 5, 8], ['5.25 x 8 in', 5.25, 8],
+  ['5.5 x 8.5 in', 5.5, 8.5], ['6.14 x 9.21 in', 6.14, 9.21], ['6.69 x 9.61 in', 6.69, 9.61],
+  ['7 x 10 in', 7, 10], ['7.44 x 9.69 in', 7.44, 9.69], ['7.5 x 9.25 in', 7.5, 9.25],
+  ['8 x 10 in', 8, 10], ['8.25 x 8.25 in', 8.25, 8.25], ['8.5 x 8.5 in', 8.5, 8.5],
+  ['8.27 x 11.69 in (A4)', 8.27, 11.69], ['8.5 x 6 in (landscape)', 8.5, 6], ['Custom…', 0, 0]
+];
+const PAPER = { // pages range + spine thickness per printed page (inches)
+  white:    {min:24, max:828, thick:0.002252},
+  cream:    {min:24, max:776, thick:0.0025},
+  groundwood:{min:24, max:812, thick:0.00235},
+  premium:  {min:24, max:828, thick:0.002347},
+  standard: {min:72, max:600, thick:0.002252}
+};
+function gutterFor(pages){
+  if(pages<=150) return 0.375; if(pages<=300) return 0.5; if(pages<=500) return 0.625;
+  if(pages<=700) return 0.75; return 0.875;
+}
+const trimSel = $('trim');
+TRIMS.forEach((t,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=t[0]; trimSel.appendChild(o); });
+trimSel.addEventListener('change', ()=>{ $('customTrim').style.display = TRIMS[+trimSel.value][1]===0 ? 'block':'none'; });
+let bleed = 'no';
+$('bleedSeg').addEventListener('click', e=>{
+  if(e.target.tagName!=='BUTTON') return;
+  bleed = e.target.dataset.v;
+  [...$('bleedSeg').children].forEach(b=>b.classList.toggle('on', b.dataset.v===bleed));
+});
+function trimWH(){
+  const t = TRIMS[+trimSel.value];
+  if(t[1]>0) return [t[1], t[2]];
+  return [parseFloat($('trimW').value)||0, parseFloat($('trimH').value)||0];
+}
+
+/* ============ File picking ============ */
+let intData=null, covData=null;
+function pick(inputId, btnId, setter){
+  $(inputId).addEventListener('change', async e=>{
+    const f = e.target.files[0]; if(!f) return;
+    setter(await f.arrayBuffer());
+    const b = $(btnId); b.classList.add('has'); b.textContent = '✅ ' + f.name;
+  });
+}
+pick('intFile','intBtn', d=>intData=d);
+pick('covFile','covBtn', d=>covData=d);
+
+function prog(pct, txt){ $('progress').style.display='block'; $('progBar').style.width=pct+'%'; $('progTxt').textContent=txt; }
+function progDone(){ $('progress').style.display='none'; }
+
+/* ============ PDF analysis helpers ============ */
+async function inkBox(page, pageWin, pageHin){
+  const scale = 900 / Math.max(pageWin, pageHin); // ~900px on the long side
+  const vp = page.getViewport({scale: scale/72});
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+  const ctx = cv.getContext('2d', {willReadFrequently:true});
+  ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+  await page.render({canvasContext: ctx, viewport: vp}).promise;
+  const img = ctx.getImageData(0,0,cv.width,cv.height).data;
+  let minX=cv.width, minY=cv.height, maxX=-1, maxY=-1, ink=0;
+  for(let y=0;y<cv.height;y++){
+    for(let x=0;x<cv.width;x++){
+      const i=(y*cv.width+x)*4;
+      if(img[i+3]>10 && Math.min(img[i],img[i+1],img[i+2])<245){
+        ink++; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+      }
+    }
+  }
+  const sx = pageWin/cv.width, sy = pageHin/cv.height;
+  return { inkFrac: ink/(cv.width*cv.height),
+           box: maxX<0 ? null : {l:minX*sx, t:minY*sy, r:(maxX+1)*sx, b:(maxY+1)*sy} };
+}
+function opWalk(page, opList){
+  // one pass: image DPIs + which fonts actually draw text
+  const OPS = pdfjsLib.OPS, dpis = [], usedFonts = new Set();
+  let ctm = [1,0,0,1,0,0]; const stack = [];
+  let curFont = null;
+  const mul = (m1,m2)=>[ m1[0]*m2[0]+m1[1]*m2[2], m1[0]*m2[1]+m1[1]*m2[3],
+                         m1[2]*m2[0]+m1[3]*m2[2], m1[2]*m2[1]+m1[3]*m2[3],
+                         m1[4]*m2[0]+m1[5]*m2[2]+m2[4], m1[4]*m2[1]+m1[5]*m2[3]+m2[5] ];
+  for(let i=0;i<opList.fnArray.length;i++){
+    const fn = opList.fnArray[i], args = opList.argsArray[i];
+    if(fn===OPS.save) stack.push(ctm.slice());
+    else if(fn===OPS.restore) ctm = stack.pop()||ctm;
+    else if(fn===OPS.transform) ctm = mul(ctm, args);
+    else if(fn===OPS.setFont) curFont = args[0];
+    else if(fn===OPS.showText || fn===OPS.showSpacedText){ if(curFont) usedFonts.add(curFont); }
+    else if(fn===OPS.paintImageXObject || fn===OPS.paintInlineImageXObject){
+      try{
+        const img = fn===OPS.paintInlineImageXObject ? args[0] : page.objs.get(args[0]);
+        if(img && img.width && img.height){
+          const wPt = Math.hypot(ctm[0], ctm[1]), hPt = Math.hypot(ctm[2], ctm[3]);
+          if(wPt>1 && hPt>1) dpis.push(Math.min(img.width/(wPt/72), img.height/(hPt/72)));
+        }
+      }catch(e){/* image not resolved — skip */}
+    }
+  }
+  return {dpis, usedFonts};
+}
+async function fontInfo(page, usedFonts){
+  const out = new Map();
+  for(const id of usedFonts){
+    try{
+      const f = await new Promise(r=>{ try{ page.commonObjs.get(id, r); }catch(e){ r(null); } });
+      if(f && f.name) out.set(f.name, f.missingFile !== undefined ? !f.missingFile : !!(f.data && (f.data.length || Object.keys(f.data).length)));
+    }catch(e){}
+  }
+  return out;
+}
+async function inkInRect(page, pageWin, pageHin, rect, darkOnly){
+  const scale = 900 / Math.max(pageWin, pageHin);
+  const vp = page.getViewport({scale: scale/72});
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+  const ctx = cv.getContext('2d', {willReadFrequently:true});
+  ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+  await page.render({canvasContext: ctx, viewport: vp}).promise;
+  const img = ctx.getImageData(0,0,cv.width,cv.height).data;
+  const lim = darkOnly ? 110 : 245;
+  const x0 = Math.max(0, Math.floor(rect.l/pageWin*cv.width)), x1 = Math.min(cv.width-1, Math.ceil(rect.r/pageWin*cv.width));
+  const y0 = Math.max(0, Math.floor(rect.t/pageHin*cv.height)), y1 = Math.min(cv.height-1, Math.ceil(rect.b/pageHin*cv.height));
+  let ink = 0, tot = 0;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const i=(y*cv.width+x)*4; tot++;
+    if(img[i+3]>10 && Math.min(img[i],img[i+1],img[i+2])<lim) ink++;
+  }
+  return tot ? ink/tot : 0;
+}
+const fmt = (n,d=3)=> Math.round(n*1000)/1000;
+
+/* ============ Interior check ============ */
+$('checkBtn').addEventListener('click', async ()=>{
+  if(!intData){ alert('Please choose your interior PDF first (Step 2).'); return; }
+  const [tw, th] = trimWH();
+  if(!tw || !th){ alert('Please enter your custom trim size.'); return; }
+  const btn = $('checkBtn'); btn.disabled = true;
+  try{ await runInterior(tw, th); }catch(e){ alert('Sorry — that file could not be read as a PDF.'); console.error(e); }
+  btn.disabled = false; progDone();
+});
+
+async function runInterior(tw, th){
+  const paper = PAPER[$('paper').value];
+  const doc = await pdfjsLib.getDocument({data: intData.slice(0)}).promise;
+  const n = doc.numPages;
+  const hasBleed = bleed==='yes';
+  const expW = hasBleed ? tw + 0.125 : tw;
+  const expH = hasBleed ? th + 0.25 : th;
+  const checks = []; // {status:'ok'|'warn'|'bad', title, msg}
+  const pageNotes = [];
+  const sizes = [];
+  const fonts = new Map(); // name -> embedded(bool)
+  let lowDpi = []; // {page, dpi}
+  let totalChars = 0;
+  const blanks = [];
+  const marginBad = [];
+  const gut = gutterFor(n);
+
+  for(let p=1; p<=n; p++){
+    prog(Math.round(p/n*100), 'Checking page ' + p + ' of ' + n + '…');
+    const page = await doc.getPage(p);
+    const vp = page.getViewport({scale:1});
+    const wIn = vp.width/72, hIn = vp.height/72;
+    sizes.push([wIn, hIn]);
+    const opList = await page.getOperatorList();
+    const {box, inkFrac} = await inkBox(page, wIn, hIn);
+    const walk = opWalk(page, opList);
+    // fonts that actually draw text on this page
+    const fi = await fontInfo(page, walk.usedFonts);
+    fi.forEach((emb, name)=> fonts.set(name, fonts.has(name) ? (fonts.get(name) && emb) : emb));
+    // images
+    walk.dpis.forEach(d=>{ if(d<300) lowDpi.push({page:p, dpi:Math.round(d)}); });
+    // text
+    try{ const tc = await page.getTextContent(); totalChars += tc.items.reduce((a,it)=>a+(it.str?it.str.length:0),0); }catch(e){}
+    // blank?
+    if(inkFrac < 0.0005){ blanks.push(p); continue; }
+    // margins: trim box inside the PDF page
+    if(box){
+      let trimL, trimT;
+      if(hasBleed){ trimT = 0.125; trimL = (p%2===1) ? 0 : 0.125; } // recto: gutter left, no bleed at fold; verso: bleed left
+      else { trimL = 0; trimT = 0; }
+      const safeL = trimL + (p%2===1 ? gut : 0.25);
+      const safeR = trimL + tw - (p%2===1 ? 0.25 : gut);
+      const safeT = trimT + 0.25, safeB = trimT + th - 0.25;
+      const tol = 0.02;
+      const badSides = [];
+      if(box.l < safeL - tol) badSides.push('inside edge');
+      if(box.r > safeR + tol) badSides.push('outside edge');
+      if(box.t < safeT - tol) badSides.push('top');
+      if(box.b > safeB + tol) badSides.push('bottom');
+      if(badSides.length) marginBad.push({page:p, sides:badSides});
+    }
+  }
+
+  // 1 — page size
+  const sizeDev = sizes.map(([w,h])=>Math.max(Math.abs(w-expW), Math.abs(h-expH)));
+  const maxDev = Math.max(...sizeDev);
+  if(maxDev<=0.02) checks.push({s:'ok', t:'Page size', m:`Every page is ${fmt(expW)} × ${fmt(expH)} in — exactly right for a ${tw} × ${th} in book ${hasBleed?'(with bleed)':'(no bleed)'}.`});
+  else{
+    // does it match a different standard trim better?
+    let best=null;
+    for(const t of TRIMS){ if(!t[1]) continue; for(const b of [false,true]){
+      const ew = b? t[1]+0.125 : t[1], eh = b? t[2]+0.25 : t[2];
+      const d = Math.max(...sizes.map(([w,h])=>Math.max(Math.abs(w-ew),Math.abs(h-eh))));
+      if(!best || d<best.d) best = {d, label:t[0], b};
+    }}
+    const hint = best && best.d<=0.02 ? ` Your pages actually match ${best.label} ${best.b?'with bleed':'with no bleed'} — if that is your real trim size, change Step 1 and check again.` : '';
+    checks.push({s: maxDev<=0.06?'warn':'bad', t:'Page size', m:`KDP needs ${fmt(expW)} × ${fmt(expH)} in pages for this book. Your pages measure ${fmt(sizes[0][0])} × ${fmt(sizes[0][1])} in.${hint}`});
+  }
+  // 2 — page count
+  if(n < paper.min || n > paper.max) checks.push({s:'bad', t:'Page count', m:`${n} pages. KDP allows ${paper.min}–${paper.max} pages for this paper — your count is outside that range.`});
+  else checks.push({s:'ok', t:'Page count', m:`${n} pages — inside KDP's ${paper.min}–${paper.max} range for this paper.${n%2? ' (Odd count is fine — KDP adds a blank page at the end when printing.)':''}`});
+  // 3 — margins
+  if(marginBad.length===0) checks.push({s:'ok', t:'Margins', m:`Nothing on any page comes too close to the edges. Inside (gutter) margin used: ${gut} in for ${n} pages; other edges 0.25 in.`});
+  else checks.push({s:'bad', t:'Margins', m:`${marginBad.length} page(s) have words or pictures too close to an edge — KDP may cut them or reject the book. Pages: ${marginBad.slice(0,25).map(x=>x.page).join(', ')}${marginBad.length>25?'…':''}`});
+  // 4 — blanks
+  if(blanks.length===0) checks.push({s:'ok', t:'Blank pages', m:'No blank pages found.'});
+  else{
+    const trailing = blanks.filter(p=>p>n-2).length;
+    const mid = blanks.filter(p=>p<=n-2);
+    checks.push({s: mid.length? 'warn':'ok', t:'Blank pages', m:`Blank page(s): ${blanks.join(', ')}.${mid.length? ' Blank pages in the middle of a book can look like a mistake to buyers.':''}${trailing>2? ' More than 2 blank pages at the end can be flagged by KDP.':''}`});
+  }
+  // 5 — fonts
+  if(fonts.size===0) checks.push({s:'warn', t:'Fonts', m:'No fonts could be read from this file (it may be made only of pictures). If your pages are images, this is fine.'});
+  else{
+    const notEmb = [...fonts.entries()].filter(([k,v])=>!v).map(([k])=>k);
+    if(notEmb.length===0) checks.push({s:'ok', t:'Fonts', m:`All ${fonts.size} font(s) are embedded: ${[...fonts.keys()].join(', ')}.`});
+    else checks.push({s:'bad', t:'Fonts', m:`These fonts are NOT embedded — KDP requires every font embedded: ${notEmb.join(', ')}. Re-export your PDF with "embed fonts" turned on.`});
+  }
+  // 6 — image resolution
+  if(lowDpi.length===0) checks.push({s:'ok', t:'Picture quality (DPI)', m:'Every picture in the book is 300 DPI or better (or the book has no pictures).'});
+  else{
+    const worst = lowDpi.reduce((a,b)=> a.dpi<b.dpi?a:b);
+    const under150 = lowDpi.filter(x=>x.dpi<150);
+    checks.push({s: under150.length? 'bad':'warn', t:'Picture quality (DPI)', m:`${lowDpi.length} picture(s) are under 300 DPI. The lowest is ${worst.dpi} DPI on page ${worst.page} — it may print blurry.${under150.length? ' Pictures under 150 DPI risk a KDP quality rejection.': ' Pictures under 200 DPI are a common KDP quality warning.'}`});
+  }
+  // 7 — text
+  checks.push({s:'ok', t:'Book content', m: totalChars>0 ? `Text found: about ${totalChars.toLocaleString()} characters across the book.` : 'No selectable text found — your pages appear to be pictures. That is fine for image-based books.'});
+
+  // verdict
+  const bads = checks.filter(c=>c.s==='bad').length, warns = checks.filter(c=>c.s==='warn').length;
+  const v = $('verdict'); v.style.display='block';
+  if(bads===0 && warns===0){ v.className='ok'; v.innerHTML = '<h2>✅ READY TO UPLOAD</h2><p>Every check passed. Your book matches KDP\'s print rules.</p>'; }
+  else if(bads===0){ v.className='mid'; v.innerHTML = `<h2>⚠️ ALMOST READY</h2><p>No serious problems — but ${warns} thing(s) below are worth a look before you upload.</p>`; }
+  else { v.className='fix'; v.innerHTML = `<h2>❌ FIX THESE FIRST</h2><p>${bads} serious problem(s) below would likely get this book rejected or printed badly.</p>`; }
+  const icons = {ok:'✅', warn:'⚠️', bad:'❌'};
+  $('checksTable').innerHTML = checks.map(c=>`<tr><td class="ic">${icons[c.s]}</td><td><b>${c.t}</b>${c.m}</td></tr>`).join('');
+  let pi = '';
+  if(marginBad.length) pi += `<p class="pages"><b>Margin details:</b> ${marginBad.slice(0,40).map(x=>'p.'+x.page+' ('+x.sides.join(', ')+')').join(' · ')}</p>`;
+  if(lowDpi.length) pi += `<p class="pages"><b>Low-DPI pictures:</b> ${lowDpi.slice(0,40).map(x=>'p.'+x.page+' — '+x.dpi+' DPI').join(' · ')}</p>`;
+  $('pageIssues').innerHTML = pi;
+  $('reportCard').style.display='block';
+  $('reportCard').scrollIntoView({behavior:'smooth'});
+}
+$('printBtn').addEventListener('click', ()=>window.print());
+
+/* ============ Cover check ============ */
+$('covCheckBtn').addEventListener('click', async ()=>{
+  if(!covData){ alert('Please choose your cover PDF first.'); return; }
+  const [tw, th] = trimWH(); const pages = parseInt($('covPages').value,10);
+  if(!tw || !th || !pages){ alert('Please pick your trim size (Step 1) and type the book page count.'); return; }
+  const paper = PAPER[$('paper').value];
+  const evenPages = pages%2 ? pages+1 : pages;
+  const spine = evenPages * paper.thick;
+  const expW = 0.125 + tw + spine + tw + 0.125, expH = th + 0.25;
+  const rows = [];
+  try{
+    const doc = await pdfjsLib.getDocument({data: covData.slice(0)}).promise;
+    const page = await doc.getPage(1);
+    const vp = page.getViewport({scale:1});
+    const wIn = vp.width/72, hIn = vp.height/72;
+    const dev = Math.max(Math.abs(wIn-expW), Math.abs(hIn-expH));
+    if(dev<=0.02) rows.push({s:'ok', t:'Cover size', m:`Your cover is ${fmt(wIn)} × ${fmt(hIn)} in — exactly the wrap KDP needs (spine ${fmt(spine)} in for ${evenPages} pages).`});
+    else rows.push({s: dev<=0.06?'warn':'bad', t:'Cover size', m:`Your cover is ${fmt(wIn)} × ${fmt(hIn)} in, but KDP needs ${fmt(expW)} × ${fmt(expH)} in for a ${tw} × ${th} in book with ${evenPages} pages on this paper (spine ${fmt(spine)} in).`});
+    if(pages<80) rows.push({s:'warn', t:'Spine text', m:'Under 80 pages KDP does not allow text on the spine — make sure your spine has no words on it.'});
+    // barcode area: back cover is the LEFT half of the wrap — scan ink inside the barcode box itself
+    const bcR = 0.125 + tw - 0.25, bcL = bcR - 2, bcB = expH - 0.125 - 0.25, bcT = bcB - 1.2;
+    const bcInk = await inkInRect(page, wIn, hIn, {l:bcL+0.15, t:bcT+0.15, r:bcR-0.15, b:bcB-0.15}, true); // dark content only — a plain background colour under the barcode is fine
+    rows.push(bcInk > 0.12 ? {s:'warn', t:'Barcode area', m:'There is a lot of dark artwork or text where KDP will print its barcode (bottom-right of the back cover). It will be covered by the barcode — move it if it matters.'}
+                           : {s:'ok', t:'Barcode area', m:'The barcode area at the bottom-right of the back cover is clear of text and dark artwork.'});
+    if(doc.numPages>1) rows.push({s:'warn', t:'Cover pages', m:`Your cover PDF has ${doc.numPages} pages — KDP wants the whole wrap as ONE page.`});
+  }catch(e){ rows.push({s:'bad', t:'Cover file', m:'That file could not be read as a PDF.'}); }
+  const icons = {ok:'✅', warn:'⚠️', bad:'❌'};
+  $('covTable').innerHTML = rows.map(c=>`<tr><td class="ic">${icons[c.s]}</td><td><b>${c.t}</b>${c.m}</td></tr>`).join('');
+});
+</script>
+</body>
+</html>
