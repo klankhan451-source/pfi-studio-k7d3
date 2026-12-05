@@ -314,6 +314,7 @@ async function runInterior(tw, th){
   const expW = hasBleed ? tw + 0.125 : tw;
   const expH = hasBleed ? th + 0.25 : th;
   const checks = []; // {status:'ok'|'warn'|'bad', title, msg}
+  if(intData && intData.byteLength > 650*1024*1024) checks.push({s:'bad', t:'File size', m:'This PDF is over 650 MB — KDP does not accept files that large. Compress the pictures and export it again.'});
   const pageNotes = [];
   const sizes = [];
   const fonts = new Map(); // name -> embedded(bool)
@@ -407,7 +408,7 @@ async function runInterior(tw, th){
   // verdict
   const bads = checks.filter(c=>c.s==='bad').length, warns = checks.filter(c=>c.s==='warn').length;
   const v = $('verdict'); v.style.display='block';
-  if(bads===0 && warns===0){ v.className='ok'; v.innerHTML = '<h2>✅ READY TO UPLOAD</h2><p>Every check passed. Your book matches KDP\'s print rules.</p>'; }
+  if(bads===0 && warns===0){ v.className='ok'; v.innerHTML = '<h2>✅ READY TO UPLOAD</h2><p>Every check passed. Still preview your book in KDP Print Previewer before publishing — Amazon always has the final say.</p>'; }
   else if(bads===0){ v.className='mid'; v.innerHTML = `<h2>⚠️ ALMOST READY</h2><p>No serious problems — but ${warns} thing(s) below are worth a look before you upload.</p>`; }
   else { v.className='fix'; v.innerHTML = `<h2>❌ FIX THESE FIRST</h2><p>${bads} serious problem(s) below would likely get this book rejected or printed badly.</p>`; }
   const icons = {ok:'✅', warn:'⚠️', bad:'❌'};
