@@ -226,18 +226,67 @@ async function inkBox(page, pageWin, pageHin){
   ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cv.width,cv.height);
   await page.render({canvasContext: ctx, viewport: vp}).promise;
   const img = ctx.getImageData(0,0,cv.width,cv.height).data;
-  let minX=cv.width, minY=cv.height, maxX=-1, maxY=-1, ink=0;
-  for(let y=0;y<cv.height;y++){
-    for(let x=0;x<cv.width;x++){
-      const i=(y*cv.width+x)*4;
-      if(img[i+3]>10 && Math.min(img[i],img[i+1],img[i+2])<245){
-        ink++; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
-      }
+  const W=cv.width, H=cv.height;
+  // Find a dominant page-edge background colour (a full-bleed background
+  // rectangle / solid colour page). Content is then whatever differs from
+  // that background, so the background itself is not a margin error, while
+  // text sitting on it (dark or light) still is measured.
+  const bins = new Map(); let perim = 0;
+  const sampleEdge = (x,y)=>{
+    const i=(y*W+x)*4; if(img[i+3]<=10) return;
+    const key=[img[i]>>4,img[i+1]>>4,img[i+2]>>4].join(',');
+    const b=bins.get(key)||{n:0,r:0,g:0,b:0};
+    b.n++; b.r+=img[i]; b.g+=img[i+1]; b.b+=img[i+2]; bins.set(key,b); perim++;
+  };
+  for(let x=0;x<W;x+=2){ sampleEdge(x,0); sampleEdge(x,H-1); }
+  for(let y=0;y<H;y+=2){ sampleEdge(0,y); sampleEdge(W-1,y); }
+  let bg=null;
+  for(const b of bins.values()){
+    if(perim && b.n/perim>=0.4){
+      const avg=[b.r/b.n,b.g/b.n,b.b/b.n];
+      if(Math.min(...avg)<245) bg=avg; // a coloured background, not plain white
     }
   }
-  const sx = pageWin/cv.width, sy = pageHin/cv.height;
-  return { inkFrac: ink/(cv.width*cv.height),
-           box: maxX<0 ? null : {l:minX*sx, t:minY*sy, r:(maxX+1)*sx, b:(maxY+1)*sy} };
+  let minX=W, minY=H, maxX=-1, maxY=-1, ink=0;
+  let cMinX=W, cMinY=H, cMaxX=-1, cMaxY=-1, content=0;
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const i=(y*W+x)*4;
+      if(img[i+3]<=10) continue;
+      const isInk = Math.min(img[i],img[i+1],img[i+2])<245;
+      if(isInk){ ink++; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+      const isContent = bg
+        ? Math.max(Math.abs(img[i]-bg[0]),Math.abs(img[i+1]-bg[1]),Math.abs(img[i+2]-bg[2]))>28
+        : isInk;
+      if(isContent){ content++; if(x<cMinX)cMinX=x; if(x>cMaxX)cMaxX=x; if(y<cMinY)cMinY=y; if(y>cMaxY)cMaxY=y; }
+    }
+  }
+  const sx = pageWin/W, sy = pageHin/H;
+  const toBox=(x0,y0,x1,y1)=> x1<0 ? null : {l:x0*sx, t:y0*sy, r:(x1+1)*sx, b:(y1+1)*sy};
+  return { inkFrac: ink/(W*H), inkPixels: ink,
+           contentFrac: content/(W*H),
+           box: toBox(minX,minY,maxX,maxY),
+           contentBox: toBox(cMinX,cMinY,cMaxX,cMaxY) };
+}
+function textItemBoxes(items, pageWin, pageHin){
+  // Selectable-text boxes in inches from the top-left of the (unrotated) page.
+  const out=[];
+  for(const it of items){
+    if(!it.str || !it.str.trim()) continue;
+    const [a,b,c,d,e,f]=it.transform;
+    const aLen=Math.hypot(a,b)||1, cLen=Math.hypot(c,d)||1;
+    const along=[a/aLen*(it.width||0), b/aLen*(it.width||0)];
+    const perp=[c/cLen*(it.height||0), d/cLen*(it.height||0)];
+    const pts=[[e,f],[e+along[0],f+along[1]],[e+perp[0],f+perp[1]],[e+along[0]+perp[0],f+along[1]+perp[1]]];
+    const xs=pts.map(p=>p[0]/72), ys=pts.map(p=>pageHin-p[1]/72);
+    out.push({str:it.str, box:{l:Math.min(...xs), r:Math.max(...xs), t:Math.min(...ys), b:Math.max(...ys)}});
+  }
+  return out;
+}
+function unionBox(boxes){
+  if(!boxes.length) return null;
+  return {l:Math.min(...boxes.map(b=>b.l)), r:Math.max(...boxes.map(b=>b.r)),
+          t:Math.min(...boxes.map(b=>b.t)), b:Math.max(...boxes.map(b=>b.b))};
 }
 function opWalk(page, opList){
   // one pass: image DPIs + which fonts actually draw text
@@ -331,33 +380,59 @@ async function runInterior(tw, th){
     const wIn = vp.width/72, hIn = vp.height/72;
     sizes.push([wIn, hIn]);
     const opList = await page.getOperatorList();
-    const {box, inkFrac} = await inkBox(page, wIn, hIn);
+    const {contentBox, contentFrac, inkFrac} = await inkBox(page, wIn, hIn);
     const walk = opWalk(page, opList);
     // fonts that actually draw text on this page
     const fi = await fontInfo(page, walk.usedFonts);
     fi.forEach((emb, name)=> fonts.set(name, fonts.has(name) ? (fonts.get(name) && emb) : emb));
     // images
     walk.dpis.forEach(d=>{ if(d<300) lowDpi.push({page:p, dpi:Math.round(d)}); });
-    // text
-    try{ const tc = await page.getTextContent(); totalChars += tc.items.reduce((a,it)=>a+(it.str?it.str.length:0),0); }catch(e){}
-    // blank?
-    if(inkFrac < 0.0005){ blanks.push(p); continue; }
+    // text (also gives the exact text position for the margin check)
+    let pageChars = 0, txtBox = null;
+    try{
+      const tc = await page.getTextContent();
+      pageChars = tc.items.reduce((a,it)=>a+(it.str?it.str.trim().length:0),0);
+      totalChars += pageChars;
+      if(!vp.rotation) txtBox = unionBox(textItemBoxes(tc.items, wIn, hIn).map(x=>x.box));
+    }catch(e){}
+    // blank? A page with any real text (a dedication, "This book belongs
+    // to", a page number) is not blank, however little ink it uses.
+    if(pageChars===0 && inkFrac < 0.0001){ blanks.push(p); continue; }
     // margins: trim box inside the PDF page
-    if(box){
-      let trimL, trimT;
-      if(hasBleed){ trimT = 0.125; trimL = (p%2===1) ? 0 : 0.125; } // recto: gutter left, no bleed at fold; verso: bleed left
-      else { trimL = 0; trimT = 0; }
-      const safeL = trimL + (p%2===1 ? gut : 0.25);
-      const safeR = trimL + tw - (p%2===1 ? 0.25 : gut);
-      const safeT = trimT + 0.25, safeB = trimT + th - 0.25;
-      const tol = 0.02;
-      const badSides = [];
-      if(box.l < safeL - tol) badSides.push('inside edge');
-      if(box.r > safeR + tol) badSides.push('outside edge');
-      if(box.t < safeT - tol) badSides.push('top');
-      if(box.b > safeB + tol) badSides.push('bottom');
-      if(badSides.length) marginBad.push({page:p, sides:badSides});
-    }
+    let trimL, trimT;
+    if(hasBleed){ trimT = 0.125; trimL = (p%2===1) ? 0 : 0.125; } // recto: gutter left, no bleed at fold; verso: bleed left
+    else { trimL = 0; trimT = 0; }
+    const safeL = trimL + (p%2===1 ? gut : 0.25);
+    const safeR = trimL + tw - (p%2===1 ? 0.25 : gut);
+    const safeT = trimT + 0.25, safeB = trimT + th - 0.25;
+    const tol = 0.02;
+    const leftLabel = p%2===1 ? 'inside edge' : 'outside edge';
+    const rightLabel = p%2===1 ? 'outside edge' : 'inside edge';
+    const badSides = [];
+    const checkBox = (box, isText)=>{
+      if(!box) return;
+      // Artwork that runs right into the bleed is doing what bleed is for:
+      // on a bleed side (outside/top/bottom) reaching the PDF edge is fine.
+      // Text gets no such pass — live text must stay inside the safe zone.
+      const bleedPass = {
+        l: hasBleed && p%2===0 && box.l <= 0.03,
+        r: hasBleed && p%2===1 && box.r >= wIn-0.03,
+        t: hasBleed && box.t <= 0.03,
+        b: hasBleed && box.b >= hIn-0.03
+      };
+      // A full-page background/photo also reaches the fold; that alone is
+      // not a gutter error (text on it is still checked separately).
+      const fullArt = !isText && contentFrac>0.5 &&
+        box.l<=0.03 && box.r>=wIn-0.03 && box.t<=0.03 && box.b>=hIn-0.03;
+      if(box.l < safeL - tol && (isText || !(bleedPass.l || fullArt))) badSides.push(leftLabel);
+      if(box.r > safeR + tol && (isText || !(bleedPass.r || fullArt))) badSides.push(rightLabel);
+      if(box.t < safeT - tol && (isText || !(bleedPass.t || fullArt))) badSides.push('top');
+      if(box.b > safeB + tol && (isText || !(bleedPass.b || fullArt))) badSides.push('bottom');
+    };
+    checkBox(contentBox, false);
+    checkBox(txtBox, true);
+    const uniqSides = [...new Set(badSides)];
+    if(uniqSides.length) marginBad.push({page:p, sides:uniqSides});
   }
 
   // 1 — page size
@@ -365,15 +440,30 @@ async function runInterior(tw, th){
   const maxDev = Math.max(...sizeDev);
   if(maxDev<=0.02) checks.push({s:'ok', t:'Page size', m:`Every page is ${fmt(expW)} × ${fmt(expH)} in — exactly right for a ${tw} × ${th} in book ${hasBleed?'(with bleed)':'(no bleed)'}.`});
   else{
-    // does it match a different standard trim better?
-    let best=null;
-    for(const t of TRIMS){ if(!t[1]) continue; for(const b of [false,true]){
-      const ew = b? t[1]+0.125 : t[1], eh = b? t[2]+0.25 : t[2];
-      const d = Math.max(...sizes.map(([w,h])=>Math.max(Math.abs(w-ew),Math.abs(h-eh))));
-      if(!best || d<best.d) best = {d, label:t[0], b};
-    }}
-    const hint = best && best.d<=0.02 ? ` Your pages actually match ${best.label} ${best.b?'with bleed':'with no bleed'} — if that is your real trim size, change Step 1 and check again.` : '';
-    checks.push({s: maxDev<=0.06?'warn':'bad', t:'Page size', m:`KDP needs ${fmt(expW)} × ${fmt(expH)} in pages for this book. Your pages measure ${fmt(sizes[0][0])} × ${fmt(sizes[0][1])} in.${hint}`});
+    // Name the exact pages that are the wrong size, with their sizes.
+    const wrong = sizes.map(([w,h],i)=>({page:i+1,w,h})).filter((x,i)=>sizeDev[i]>0.02);
+    const groups = new Map();
+    sizes.forEach(([w,h],i)=>{
+      const k=fmt(w)+' × '+fmt(h)+' in';
+      if(!groups.has(k)) groups.set(k,[]);
+      groups.get(k).push(i+1);
+    });
+    const found = [...groups.entries()].map(([k,pgs])=>
+      pgs.length===1 ? `page ${pgs[0]} is ${k}` : `${pgs.length} pages are ${k}`).join('; ');
+    let hint = '';
+    if(wrong.length===n){
+      // every page is off — maybe a different standard trim was picked
+      let best=null;
+      for(const t of TRIMS){ if(!t[1]) continue; for(const b of [false,true]){
+        const ew = b? t[1]+0.125 : t[1], eh = b? t[2]+0.25 : t[2];
+        const d = Math.max(...sizes.map(([w,h])=>Math.max(Math.abs(w-ew),Math.abs(h-eh))));
+        if(!best || d<best.d) best = {d, label:t[0], b};
+      }}
+      if(best && best.d<=0.02) hint = ` Your pages actually match ${best.label} ${best.b?'with bleed':'with no bleed'} — if that is your real trim size, change Step 1 and check again.`;
+    } else if(wrong.length<=12){
+      hint = ` Fix page${wrong.length>1?'s':''} ${wrong.map(x=>x.page).join(', ')} — every page must be the same size.`;
+    }
+    checks.push({s: maxDev<=0.06?'warn':'bad', t:'Page size', m:`KDP needs ${fmt(expW)} × ${fmt(expH)} in pages for this book. Found: ${found}.${hint}`});
   }
   // 2 — page count
   if(n < paper.min || n > paper.max) checks.push({s:'bad', t:'Page count', m:`${n} pages. KDP allows ${paper.min}–${paper.max} pages for this paper — your count is outside that range.`});
@@ -440,7 +530,25 @@ $('covCheckBtn').addEventListener('click', async ()=>{
     const dev = Math.max(Math.abs(wIn-expW), Math.abs(hIn-expH));
     if(dev<=0.02) rows.push({s:'ok', t:'Cover size', m:`Your cover is ${fmt(wIn)} × ${fmt(hIn)} in — exactly the wrap KDP needs (spine ${fmt(spine)} in for ${evenPages} pages).`});
     else rows.push({s: dev<=0.06?'warn':'bad', t:'Cover size', m:`Your cover is ${fmt(wIn)} × ${fmt(hIn)} in, but KDP needs ${fmt(expW)} × ${fmt(expH)} in for a ${tw} × ${th} in book with ${evenPages} pages on this paper (spine ${fmt(spine)} in).`});
-    if(pages<80) rows.push({s:'warn', t:'Spine text', m:'Under 80 pages KDP does not allow text on the spine — make sure your spine has no words on it.'});
+    // Spine text: look for selectable text whose centre sits on the spine.
+    let spineTexts = [];
+    try{
+      const tc = await page.getTextContent();
+      if(!vp.rotation){
+        const spineL = 0.125 + tw, spineR = spineL + spine;
+        spineTexts = textItemBoxes(tc.items, wIn, hIn)
+          .filter(x=>{ const cx=(x.box.l+x.box.r)/2; return cx>=spineL-0.03 && cx<=spineR+0.03; })
+          .map(x=>x.str.trim()).filter(Boolean);
+      }
+    }catch(e){}
+    if(pages<80){
+      if(spineTexts.length) rows.push({s:'bad', t:'Spine text', m:`Text found on the spine ("${spineTexts.join(' ').slice(0,60)}"), but under 80 pages KDP does not allow spine text — remove it.`});
+      else rows.push({s:'ok', t:'Spine text', m:'No spine text detected — correct, because under 80 pages KDP does not allow text on the spine. (Text turned into outlines or a picture cannot be detected.)'});
+    } else if(spineTexts.length){
+      rows.push({s:'ok', t:'Spine text', m:`Spine text detected ("${spineTexts.join(' ').slice(0,60)}") and ${evenPages} pages is enough for KDP to allow it. Keep it clear of the spine edges.`});
+    } else {
+      rows.push({s:'ok', t:'Spine text', m:`No spine text detected. At ${evenPages} pages KDP would allow spine text if you want it.`});
+    }
     // barcode area: back cover is the LEFT half of the wrap — scan ink inside the barcode box itself
     const bcR = 0.125 + tw - 0.25, bcL = bcR - 2, bcB = expH - 0.125 - 0.25, bcT = bcB - 1.2;
     const bcInk = await inkInRect(page, wIn, hIn, {l:bcL+0.15, t:bcT+0.15, r:bcR-0.15, b:bcB-0.15}, true); // dark content only — a plain background colour under the barcode is fine
