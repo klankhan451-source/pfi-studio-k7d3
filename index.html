@@ -164,7 +164,7 @@ const $ = id => document.getElementById(id);
         $('lock').style.display='none';
         const bar = $('licBar'); bar.style.display='block'; bar.textContent = '✅ Licensed to ' + name;
       } else { $('lockErr').textContent = 'That name and code were not recognised. Please check your purchase email and try again.'; }
-    }catch(e){ if(!silent) $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
+    }catch(e){ $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
   }
 })();
 
