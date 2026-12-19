@@ -24,7 +24,7 @@
   .bigbtn:disabled{opacity:.55;cursor:wait}
   .upbtn{display:block;width:100%;padding:18px;border:2px dashed #9db4c6;border-radius:12px;font-size:16px;font-weight:bold;cursor:pointer;background:#eef4f8;color:#234;text-align:center}
   .upbtn.has{background:#e6f4ec;border-color:var(--brand);color:var(--brand)}
-  input[type=file]{display:none}
+  input[type=file]{display:none} .imgpreview{display:none;max-width:100%;max-height:340px;margin:12px auto 4px;border:1px solid var(--line);border-radius:10px;background:#fff} .imginfo{display:none;margin-top:8px;padding:10px 12px;background:#eef6f1;border:1px solid #bfe3d2;border-radius:10px;font-size:13.5px;line-height:1.55;color:#234;word-break:break-word}
   .seg{display:flex;gap:10px}
   .seg button{flex:1;padding:13px;border:2px solid var(--line);border-radius:10px;background:#fff;font-size:15px;font-weight:bold;cursor:pointer}
   .seg button.on{border-color:var(--brand);background:#e6f4ec;color:var(--brand)}
@@ -96,7 +96,7 @@
         </select>
       </div>
     </div>
-    <label class="flabel">Does your interior PDF have bleed?</label>
+    <label class="flabel">Does your interior file have bleed?</label>
     <div class="seg" id="bleedSeg">
       <button type="button" data-v="no" class="on">No bleed</button>
       <button type="button" data-v="yes">Bleed</button>
@@ -104,10 +104,10 @@
   </div>
 
   <div class="card">
-    <h2>Step 2 — Add your interior PDF</h2>
+    <h2>Step 2 — Add your interior PDF or image</h2>
     <p class="hint">The exact PDF you plan to upload to KDP. It is checked here in your browser — the file never leaves your device.</p>
-    <label class="upbtn" id="intBtn" for="intFile">📄 Tap to choose your interior PDF</label>
-    <input type="file" id="intFile" accept="application/pdf">
+    <label class="upbtn" id="intBtn" for="intFile">📄🖼️ Tap to choose your interior PDF or image</label>
+    <input type="file" id="intFile" accept="application/pdf,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"> <img class="imgpreview" id="intPreview" alt="Preview of your interior image"> <div class="imginfo" id="intImgInfo" role="status"></div>
     <div id="progress"><span id="progTxt">Working…</span><div class="bar"><i id="progBar"></i></div></div>
     <button class="bigbtn" id="checkBtn" style="margin-top:14px">🔍 CHECK MY BOOK</button><div id="intErr" class="field-error" role="alert"></div>
   </div>
@@ -125,7 +125,7 @@
     <h2>Bonus — Check your cover wrap too</h2>
     <p class="hint">Upload your full cover PDF (front + spine + back in one file). We check its size against the exact wrap KDP needs for your trim, page count and paper, and look at the barcode area.</p>
     <label class="upbtn" id="covBtn" for="covFile">🎨 Tap to choose your cover PDF</label>
-    <input type="file" id="covFile" accept="application/pdf">
+    <input type="file" id="covFile" accept="application/pdf,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"> <img class="imgpreview" id="covPreview" alt="Preview of your cover image"> <div class="imginfo" id="covImgInfo" role="status"></div>
     <div class="row" style="margin-top:10px">
       <div>
         <label class="flabel" for="covPages">Book page count</label>
@@ -203,7 +203,7 @@ function showErr(id,msg){ const el=$(id); el.textContent=msg; el.style.display=m
 }
 
 /* ============ File picking ============ */
-let intData=null, covData=null;
+let intData=null, covData=null, intMeta=null, covMeta=null;
 function pick(inputId, btnId, setter){
   $(inputId).addEventListener('change', async e=>{
     const f = e.target.files[0]; if(!f) return;
@@ -211,8 +211,8 @@ function pick(inputId, btnId, setter){
     const b = $(btnId); b.classList.add('has'); b.textContent = '✅ ' + f.name;
   });
 }
-pick('intFile','intBtn', d=>intData=d);
-pick('covFile','covBtn', d=>covData=d);
+pick('intFile','intBtn','intPreview','intImgInfo','intErr',(d,m)=>{ intData=d; intMeta=m; });
+pick('covFile','covBtn','covPreview','covImgInfo','covErr',(d,m)=>{ covData=d; covMeta=m; });
 
 function prog(pct, txt){ $('progress').style.display='block'; $('progBar').style.width=pct+'%'; $('progTxt').textContent=txt; }
 function progDone(){ $('progress').style.display='none'; }
@@ -346,12 +346,12 @@ async function inkInRect(page, pageWin, pageHin, rect, darkOnly){
 const fmt = (n,d=3)=> Math.round(n*1000)/1000;
 
 /* ============ Interior check ============ */
-$('covPages').addEventListener('input', () => { clearCoverResults(); showErr('covPagesErr',''); }); $('trimW').addEventListener('input', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); $('trimH').addEventListener('input', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); trimSel.addEventListener('change', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); $('paper').addEventListener('change', clearCoverResults); $('intFile').addEventListener('change', () => { showErr('intErr',''); clearBookResults(); }); $('covFile').addEventListener('change', () => { showErr('covErr',''); clearCoverResults(); }); $('checkBtn').addEventListener('click', async ()=>{
-  const intOk = !!intData; showErr('intErr', intOk ? '' : 'Please choose your PDF first'); const customOkInt = validCustom(); if(!intOk || !customOkInt){ if(intOk && !customOkInt) showErr('intErr','Enter a valid custom width and height greater than 0 inches.'); return; }
+$('covPages').addEventListener('input', () => { clearCoverResults(); showErr('covPagesErr',''); }); $('trimW').addEventListener('input', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); $('trimH').addEventListener('input', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); trimSel.addEventListener('change', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); $('paper').addEventListener('change', clearCoverResults); $('intFile').addEventListener('change', () => { clearBookResults(); }); $('covFile').addEventListener('change', () => { clearCoverResults(); }); $('checkBtn').addEventListener('click', async ()=>{
+  const intOk = !!(intData||intMeta); showErr('intErr', intOk ? '' : 'Please choose your interior PDF or image first'); const customOkInt = validCustom(); if(!intOk || !customOkInt){ if(intOk && !customOkInt) showErr('intErr','Enter a valid custom width and height greater than 0 inches.'); return; }
   const [tw, th] = trimWH();
   if(!(tw>0) || !(th>0)){ showErr('customErr','Enter a valid custom width and height greater than 0 inches.'); showErr('intErr','Enter a valid custom width and height greater than 0 inches.'); return; }
   const btn = $('checkBtn'); btn.disabled = true;
-  try{ await runInterior(tw, th); }catch(e){ alert('Sorry — that file could not be read as a PDF.'); console.error(e); }
+  try{ if(intMeta && intMeta.kind==='image') runInteriorImage(tw, th); else await runInterior(tw, th); }catch(e){ showErr('intErr','Sorry — that file could not be read. If it is a PDF it may be corrupt or password-protected; if it is an image, export it as JPG, PNG or WebP and try again.'); console.error(e); }
   btn.disabled = false; progDone();
 });
 
@@ -510,11 +510,11 @@ async function runInterior(tw, th){
   $('reportCard').style.display='block';
   $('reportCard').scrollIntoView({behavior:'smooth'});
 }
-$('printBtn').addEventListener('click', ()=>window.print());
+function runInteriorImage(tw,th){ const m=intMeta; const wIn=m.width/IMG_DPI, hIn=m.height/IMG_DPI; const expW=tw+(bleed?0.125:0), expH=th+(bleed?0.25:0); const dev=Math.max(Math.abs(wIn-expW),Math.abs(hIn-expH)); const reqW=Math.round(expW*IMG_DPI), reqH=Math.round(expH*IMG_DPI); const eff=Math.min(m.width/expW,m.height/expH); const rows=[]; rows.push(['Image file','ok',escHtml(m.name)+' ('+(m.type||'image')+', '+fmtBytes(m.size)+') — '+m.width.toLocaleString()+' × '+m.height.toLocaleString()+' pixels.']); let sizeMsg='At the assumed 300 DPI (pixels ÷ 300) this image is '+wIn.toFixed(3)+' × '+hIn.toFixed(3)+' in. Required for a '+tw+' × '+th+' in book'+(bleed?' with bleed':' with no bleed')+': '+expW.toFixed(3)+' × '+expH.toFixed(3)+' in, i.e. '+reqW.toLocaleString()+' × '+reqH.toLocaleString()+' pixels at 300 DPI. Difference: '+Math.abs(m.width-reqW).toLocaleString()+' px wide, '+Math.abs(m.height-reqH).toLocaleString()+' px tall.'; if(Math.abs(wIn-expH)<=0.06&&Math.abs(hIn-expW)<=0.06) sizeMsg+=' This looks rotated 90° — width and height appear swapped.'; if(dev<=0.02) rows.push(['Page size (image, 300 DPI assumed)','ok',sizeMsg+' That matches the required page size.']); else if(dev<=0.06) rows.push(['Page size (image, 300 DPI assumed)','warn',sizeMsg+' Very close, but KDP can still reject small differences — resize/export to exactly '+reqW.toLocaleString()+' × '+reqH.toLocaleString()+' pixels.']); else rows.push(['Page size (image, 300 DPI assumed)','bad',sizeMsg+' That does not match. Resize or re-export the image to exactly '+reqW.toLocaleString()+' × '+reqH.toLocaleString()+' pixels (300 DPI), checking the bleed setting in Step 1 first.']); rows.push(['Picture sharpness',eff>=300?'ok':(eff>=150?'warn':'bad'),'If this image is placed at the required page size, its effective resolution is about '+Math.round(eff)+' DPI. '+(eff>=300?'That meets the 300 DPI print standard.':(eff>=150?'That is below the 300 DPI print standard and may look soft in print.':'That is far below the 300 DPI print standard and will look blurry in print — use a larger image.'))]); rows.push(['Single page only','warn','An image is just one page, so page count, margins, fonts and embedded pictures cannot be checked. Your final KDP interior must be a multi-page PDF — use this only as a page-size check, then enter your page count in Step 3 for the cover.']); const icons={ok:'✅',warn:'⚠️',bad:'❌'}; const bad=rows.some(r=>r[1]==='bad'); const v=$('verdict'); v.style.display='block'; v.className=bad?'fix':'mid'; v.innerHTML=bad?'<h2>Interior image needs fixing ❌</h2><p>Fix the red items below (image checked at assumed 300 DPI), then check again.</p>':'<h2>Interior image size looks right ⚠️</h2><p>Size checked at the assumed 300 DPI. Remember: your final KDP interior still needs to be a multi-page PDF.</p>'; $('checksTable').innerHTML=rows.map(r=>'<tr><td class="ic">'+icons[r[1]]+'</td><td><b>'+r[0]+'</b>'+r[2]+'</td></tr>').join(''); $('pagesNote').textContent='Image checked: '+m.name+' — '+m.width.toLocaleString()+' × '+m.height.toLocaleString()+' px = '+wIn.toFixed(3)+' × '+hIn.toFixed(3)+' in at assumed 300 DPI.'; $('progress').style.display='none'; $('printBtn').style.display='block'; } $('printBtn').addEventListener('click', ()=>window.print());
 
 /* ============ Cover check ============ */
 $('covCheckBtn').addEventListener('click', async ()=>{
-  const covOk = !!covData; showErr('covErr', covOk ? '' : 'Please choose your PDF first'); const pagesRaw = $('covPages').value.trim(); const pagesOk = /^[0-9]+$/.test(pagesRaw) && parseInt(pagesRaw,10) > 0; showErr('covPagesErr', pagesOk ? '' : 'Enter a valid page count (a whole number greater than 0).'); const customOkCov = validCustom(); if(!covOk || !pagesOk || !customOkCov){ if(covOk && !customOkCov) showErr('covErr','Enter a valid custom width and height greater than 0 inches.'); return; }
+  const covOk = !!(covData||covMeta); showErr('covErr', covOk ? '' : 'Please choose your cover PDF or image first'); const pagesRaw = $('covPages').value.trim(); const pagesOk = /^[0-9]+$/.test(pagesRaw) && parseInt(pagesRaw,10) > 0; showErr('covPagesErr', pagesOk ? '' : 'Enter a valid page count (a whole number greater than 0).'); const customOkCov = validCustom(); if(!covOk || !pagesOk || !customOkCov){ if(covOk && !customOkCov) showErr('covErr','Enter a valid custom width and height greater than 0 inches.'); return; }
   const [tw, th] = trimWH(); const pages = parseInt($('covPages').value,10);
   if(!(tw>0) || !(th>0) || !(pages>0)){ showErr('covPagesErr','Enter a valid page count (a whole number greater than 0).'); return; }
   const paper = PAPER[$('paper').value];
