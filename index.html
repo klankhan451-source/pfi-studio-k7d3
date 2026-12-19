@@ -16,7 +16,7 @@
   .card h2{margin:0 0 6px;font-size:19px}
   .card p.hint{margin:0 0 12px;color:#5a6672;font-size:13.5px;line-height:1.5}
   label.flabel{display:block;font-weight:bold;font-size:14px;margin:12px 0 6px}
-  select,input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
+  select,input[type=text],input[type=password]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
   .row{display:flex;gap:12px;flex-wrap:wrap}
   .row>div{flex:1;min-width:200px}
   .bigbtn{display:block;width:100%;padding:16px;border:none;border-radius:12px;font-size:17px;font-weight:bold;cursor:pointer;background:var(--brand);color:#fff}
@@ -43,7 +43,7 @@
   #lock{position:fixed;inset:0;background:rgba(16,24,32,.93);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
   #lock .box{background:#fff;border-radius:16px;max-width:420px;width:100%;padding:26px}
   #lock h2{margin:0 0 6px;font-size:21px} #lock p{color:#556;font-size:14px;line-height:1.5}
-  #lockErr{color:var(--bad);font-size:13.5px;min-height:18px;margin-top:8px}
+  #lockErr{color:var(--bad);font-size:13.5px;min-height:18px;margin-top:8px}.field-error{display:none;color:var(--bad);font-size:13.5px;margin-top:8px}
   #licBar{display:none;background:#e6f4ec;border:1px solid #bfe3d2;color:#0b6e4f;border-radius:10px;padding:9px 12px;font-size:13.5px;margin:14px 0 0}
   @media print{ header,#lock,.noprint{display:none!important} body{background:#fff} .card{box-shadow:none} }
 </style>
@@ -58,10 +58,10 @@
   <div class="box">
     <h2>Unlock the Inspector</h2>
     <p>Enter the name and licence code from your purchase email. Your files are checked on your own device — nothing is uploaded anywhere.</p>
-    <label class="flabel" for="licName">Your name</label>
+    <div id="licForm"><label class="flabel" for="licName">Your name</label>
     <input type="text" id="licName" autocomplete="name" placeholder="Your name">
     <label class="flabel" for="licCode">Licence code</label>
-    <input type="text" id="licCode" placeholder="Enter your licence code">
+    <input type="password" id="licCode" autocomplete="current-password" placeholder="Enter your licence code"></div><div id="lockChecking" style="display:none;color:#345;font-size:14px;margin-top:12px" role="status">Checking…</div>
     <div id="lockErr"></div>
     <button class="bigbtn" id="unlockBtn" style="margin-top:10px">Unlock</button>
   </div>
@@ -79,10 +79,10 @@
         <select id="trim"></select>
       </div>
       <div id="customTrim" style="display:none">
-        <label class="flabel" for="trimW">Custom size (inches)</label>
+        <span style="display:block;font-weight:bold;font-size:14px;margin:12px 0 0">Custom size</span>
         <div class="row" style="gap:8px">
-          <div><input type="text" id="trimW" inputmode="decimal" placeholder="Width"></div>
-          <div><input type="text" id="trimH" inputmode="decimal" placeholder="Height"></div>
+          <div><label class="flabel" for="trimW">Custom width (inches)</label><input type="text" id="trimW" inputmode="decimal" placeholder="Width" aria-describedby="customErr"></div>
+          <div><label class="flabel" for="trimH">Custom height (inches)</label><input type="text" id="trimH" inputmode="decimal" placeholder="Height" aria-describedby="customErr"></div><div id="customErr" class="field-error" role="alert" style="flex-basis:100%"></div>
         </div>
       </div>
       <div>
@@ -109,7 +109,7 @@
     <label class="upbtn" id="intBtn" for="intFile">📄 Tap to choose your interior PDF</label>
     <input type="file" id="intFile" accept="application/pdf">
     <div id="progress"><span id="progTxt">Working…</span><div class="bar"><i id="progBar"></i></div></div>
-    <button class="bigbtn" id="checkBtn" style="margin-top:14px">🔍 CHECK MY BOOK</button>
+    <button class="bigbtn" id="checkBtn" style="margin-top:14px">🔍 CHECK MY BOOK</button><div id="intErr" class="field-error" role="alert"></div>
   </div>
 
   <div id="verdict"></div>
@@ -129,10 +129,10 @@
     <div class="row" style="margin-top:10px">
       <div>
         <label class="flabel" for="covPages">Book page count</label>
-        <input type="text" id="covPages" inputmode="numeric" placeholder="e.g. 120">
+        <input type="text" id="covPages" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 120" aria-describedby="covPagesErr"><div id="covPagesErr" class="field-error" role="alert"></div>
       </div>
     </div>
-    <button class="bigbtn" id="covCheckBtn" style="margin-top:14px">🎨 CHECK MY COVER</button>
+    <button class="bigbtn" id="covCheckBtn" style="margin-top:14px">🎨 CHECK MY COVER</button><div id="covErr" class="field-error" role="alert"></div>
     <table class="checks" id="covTable" style="margin-top:12px"></table>
   </div>
 
@@ -151,9 +151,9 @@ const $ = id => document.getElementById(id);
   const savedName = localStorage.getItem('pfi_license_name'), savedCode = localStorage.getItem('pfi_license_code');
   if(savedName && savedCode){ verify(savedName, savedCode, true); }
   $('unlockBtn').addEventListener('click', ()=> verify($('licName').value.trim(), $('licCode').value.trim(), false));
-  async function verify(name, code, silent){
-    if(!name || !code){ $('lockErr').textContent = 'Please enter your name and licence code.'; return; }
-    $('lockErr').textContent = 'Checking…';
+  function showLicForm(){ $('licForm').style.display=''; $('unlockBtn').style.display=''; $('lockChecking').style.display='none'; } function hideLicForm(){ $('licForm').style.display='none'; $('unlockBtn').style.display='none'; $('lockChecking').style.display='block'; } async function verify(name, code, silent){
+    if(!name || !code){ showLicForm(); $('lockErr').textContent = 'Please enter your name and licence code.'; return; }
+    $('lockErr').textContent = ''; hideLicForm();
     try{
       const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 45000);
       const r = await fetch(LICENSE_API, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({name, code}), signal: ctl.signal});
@@ -163,8 +163,8 @@ const $ = id => document.getElementById(id);
         localStorage.setItem('pfi_license_name', name); localStorage.setItem('pfi_license_code', code);
         $('lock').style.display='none';
         const bar = $('licBar'); bar.style.display='block'; bar.textContent = '✅ Licensed to ' + name;
-      } else { $('lockErr').textContent = 'That name and code were not recognised. Please check your purchase email and try again.'; }
-    }catch(e){ $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
+      } else { showLicForm(); $('lockErr').textContent = 'That name and code were not recognised. Please check your purchase email and try again.'; }
+    }catch(e){ showLicForm(); $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
   }
 })();
 
@@ -196,7 +196,7 @@ $('bleedSeg').addEventListener('click', e=>{
   bleed = e.target.dataset.v;
   [...$('bleedSeg').children].forEach(b=>b.classList.toggle('on', b.dataset.v===bleed));
 });
-function trimWH(){
+function showErr(id,msg){ const el=$(id); el.textContent=msg; el.style.display=msg?'block':'none'; } function validCustom(){ const t=TRIMS[+trimSel.value]; if(t && t[1]>0){ showErr('customErr',''); return true; } const w=$('trimW').value.trim(), h=$('trimH').value.trim(); const ok=/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(w) && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(h) && parseFloat(w)>0 && parseFloat(h)>0; showErr('customErr', ok?'':'Enter a valid custom width and height greater than 0 inches.'); return ok; } function clearCoverResults(){ $('covTable').innerHTML=''; } function clearBookResults(){ $('verdict').style.display='none'; $('verdict').className=''; $('verdict').innerHTML=''; $('reportCard').style.display='none'; $('checksTable').innerHTML=''; $('pageIssues').innerHTML=''; $('progress').style.display='none'; } function trimWH(){
   const t = TRIMS[+trimSel.value];
   if(t[1]>0) return [t[1], t[2]];
   return [parseFloat($('trimW').value)||0, parseFloat($('trimH').value)||0];
@@ -346,10 +346,10 @@ async function inkInRect(page, pageWin, pageHin, rect, darkOnly){
 const fmt = (n,d=3)=> Math.round(n*1000)/1000;
 
 /* ============ Interior check ============ */
-$('checkBtn').addEventListener('click', async ()=>{
-  if(!intData){ alert('Please choose your interior PDF first (Step 2).'); return; }
+$('covPages').addEventListener('input', () => { clearCoverResults(); showErr('covPagesErr',''); }); $('trimW').addEventListener('input', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); $('trimH').addEventListener('input', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); trimSel.addEventListener('change', () => { clearCoverResults(); clearBookResults(); showErr('customErr',''); }); $('paper').addEventListener('change', clearCoverResults); $('intFile').addEventListener('change', () => { showErr('intErr',''); clearBookResults(); }); $('covFile').addEventListener('change', () => { showErr('covErr',''); clearCoverResults(); }); $('checkBtn').addEventListener('click', async ()=>{
+  const intOk = !!intData; showErr('intErr', intOk ? '' : 'Please choose your PDF first'); const customOkInt = validCustom(); if(!intOk || !customOkInt){ if(intOk && !customOkInt) showErr('intErr','Enter a valid custom width and height greater than 0 inches.'); return; }
   const [tw, th] = trimWH();
-  if(!tw || !th){ alert('Please enter your custom trim size.'); return; }
+  if(!(tw>0) || !(th>0)){ showErr('customErr','Enter a valid custom width and height greater than 0 inches.'); showErr('intErr','Enter a valid custom width and height greater than 0 inches.'); return; }
   const btn = $('checkBtn'); btn.disabled = true;
   try{ await runInterior(tw, th); }catch(e){ alert('Sorry — that file could not be read as a PDF.'); console.error(e); }
   btn.disabled = false; progDone();
@@ -514,9 +514,9 @@ $('printBtn').addEventListener('click', ()=>window.print());
 
 /* ============ Cover check ============ */
 $('covCheckBtn').addEventListener('click', async ()=>{
-  if(!covData){ alert('Please choose your cover PDF first.'); return; }
+  const covOk = !!covData; showErr('covErr', covOk ? '' : 'Please choose your PDF first'); const pagesRaw = $('covPages').value.trim(); const pagesOk = /^[0-9]+$/.test(pagesRaw) && parseInt(pagesRaw,10) > 0; showErr('covPagesErr', pagesOk ? '' : 'Enter a valid page count (a whole number greater than 0).'); const customOkCov = validCustom(); if(!covOk || !pagesOk || !customOkCov){ if(covOk && !customOkCov) showErr('covErr','Enter a valid custom width and height greater than 0 inches.'); return; }
   const [tw, th] = trimWH(); const pages = parseInt($('covPages').value,10);
-  if(!tw || !th || !pages){ alert('Please pick your trim size (Step 1) and type the book page count.'); return; }
+  if(!(tw>0) || !(th>0) || !(pages>0)){ showErr('covPagesErr','Enter a valid page count (a whole number greater than 0).'); return; }
   const paper = PAPER[$('paper').value];
   const evenPages = pages%2 ? pages+1 : pages;
   const spine = evenPages * paper.thick;
