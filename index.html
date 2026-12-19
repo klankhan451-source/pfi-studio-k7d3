@@ -163,7 +163,7 @@ const $ = id => document.getElementById(id);
         localStorage.setItem('pfi_license_name', name); localStorage.setItem('pfi_license_code', code);
         $('lock').style.display='none';
         const bar = $('licBar'); bar.style.display='block'; bar.textContent = '✅ Licensed to ' + name;
-      } else { localStorage.removeItem('pfi_license_name'); localStorage.removeItem('pfi_license_code'); showLicForm(); $('lockErr').textContent = (j && (j.message || j.error)) || 'That name and code were not recognised. Please check your purchase email and try again.'; }
+      } else { localStorage.removeItem('pfi_license_name'); localStorage.removeItem('pfi_license_code'); showLicForm(); $('lockErr').textContent = (j && (j.message || (j.error === 'expired' ? 'This licence has expired. Please contact support to renew.' : null))) || 'That name and code were not recognised. Please check your purchase email and try again.'; }
     }catch(e){ showLicForm(); $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
   }
 })();
