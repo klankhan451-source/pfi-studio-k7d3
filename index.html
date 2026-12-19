@@ -155,10 +155,10 @@ const $ = id => document.getElementById(id);
     if(!name || !code){ showLicForm(); $('lockErr').textContent = 'Please enter your name and licence code.'; return; }
     $('lockErr').textContent = ''; hideLicForm();
     try{
-      const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 45000);
-      const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({action:'verify', product:'PFI', name, code, license_code:code, licence_code:code, buyer_name:name, customer_name:name}), signal: ctl.signal});
+      let j = null; const nameVariants = [...new Set([name, name.toUpperCase(), name.toLowerCase(), name.replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())])]; for (const variant of nameVariants) { const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 45000);
+      const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({action:'verify', product:'PFI', name:variant, code, license_code:code, licence_code:code, buyer_name:variant, customer_name:variant}), signal: ctl.signal});
       clearTimeout(t);
-      const j = await r.json();
+      j = await r.json(); if (j && (j.ok || j.error === 'expired')) { name = variant; break; } }
       if(j && j.ok){
         localStorage.setItem('pfi_license_name', name); localStorage.setItem('pfi_license_code', code);
         $('lock').style.display='none';
