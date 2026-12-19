@@ -143,11 +143,11 @@
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
 
-/* ============ Licence gate (wired to the PFI Apps Script API before launch) ============ */
-const LICENSE_API = 'https://script.google.com/macros/s/AKfycbzAm_21udBbolZviucCDxuMNB9nLNt8osUlEM2cj-TK-3ukkUHCIiWsDFKdU37_m3Mk/exec'; // set to the Apps Script exec URL at deploy time; empty = gate disabled (dev)
+/* ============ Licence gate — saved licence is revalidated on every load; an expired or invalid saved licence is cleared ============ */
+const API_URL = 'https://script.google.com/macros/s/AKfycbyTJfbih3zgaACxvu4_bMUMcRW9-86E3Kf_qBH5QAddoT9wHC1gXpVuQQy2GN5GKRWW3w/exec'; // set to the Apps Script exec URL at deploy time; empty = gate disabled (dev)
 const $ = id => document.getElementById(id);
 (function gate(){
-  if(!LICENSE_API){ $('lock').style.display='none'; return; }
+  if(!API_URL){ $('lock').style.display='none'; return; }
   const savedName = localStorage.getItem('pfi_license_name'), savedCode = localStorage.getItem('pfi_license_code');
   if(savedName && savedCode){ verify(savedName, savedCode, true); }
   $('unlockBtn').addEventListener('click', ()=> verify($('licName').value.trim(), $('licCode').value.trim(), false));
@@ -156,14 +156,14 @@ const $ = id => document.getElementById(id);
     $('lockErr').textContent = ''; hideLicForm();
     try{
       const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 45000);
-      const r = await fetch(LICENSE_API, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({name, code}), signal: ctl.signal});
+      const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({name, code}), signal: ctl.signal});
       clearTimeout(t);
       const j = await r.json();
       if(j && j.ok){
         localStorage.setItem('pfi_license_name', name); localStorage.setItem('pfi_license_code', code);
         $('lock').style.display='none';
         const bar = $('licBar'); bar.style.display='block'; bar.textContent = '✅ Licensed to ' + name;
-      } else { showLicForm(); $('lockErr').textContent = 'That name and code were not recognised. Please check your purchase email and try again.'; }
+      } else { localStorage.removeItem('pfi_license_name'); localStorage.removeItem('pfi_license_code'); showLicForm(); $('lockErr').textContent = (j && (j.message || j.error)) || 'That name and code were not recognised. Please check your purchase email and try again.'; }
     }catch(e){ showLicForm(); $('lockErr').textContent = 'Could not reach the licence server. Check your connection and try again.'; }
   }
 })();
