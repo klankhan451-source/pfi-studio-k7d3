@@ -156,7 +156,7 @@ const $ = id => document.getElementById(id);
     $('lockErr').textContent = ''; hideLicForm();
     try{
       const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 45000);
-      const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({action:'verify', name, code}), signal: ctl.signal});
+      const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({action:'verify', product:'PFI', name, code, license_code:code, licence_code:code, buyer_name:name, customer_name:name}), signal: ctl.signal});
       clearTimeout(t);
       const j = await r.json();
       if(j && j.ok){
